@@ -4,7 +4,7 @@ import javax.swing.SwingUtilities;
 import ui.MainFrame;
 
 /**
- * Application entry point launching the Swing payroll UI on the Event Dispatch Thread.
+ * Starts the Swing window on the event dispatch thread.
  */
 public class Main {
     public static void main(String[] args) {

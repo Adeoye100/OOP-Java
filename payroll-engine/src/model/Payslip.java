@@ -3,7 +3,7 @@ package model;
 import java.util.Locale;
 
 /**
- * Immutable payroll calculation result for one staff member.
+ * One person's payroll result: gross, tax and net pay. Cannot be changed once made.
  */
 public record Payslip(String name, double gross, double tax, double net) {
     public Payslip {

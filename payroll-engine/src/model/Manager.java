@@ -1,7 +1,7 @@
 package model;
 
 /**
- * Manager subclass adding team size management and Manager status.
+ * An employee who leads a team. Adds a team size and reports status "Manager".
  */
 public class Manager extends Employee {
     private static final String MANAGER_STATUS = "Manager";

@@ -3,21 +3,16 @@ package ui;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
-import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +30,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
-import javax.swing.Timer;
 import javax.swing.border.Border;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -49,8 +43,8 @@ import service.PayrollService;
 import service.TaxCalculator;
 
 /**
- * Swing desktop window for managing staff records, previewing illustrative tax brackets,
- * and running payroll.
+ * Main window: staff form, roster table, tax preview and payslip output.
+ * Holds no payroll rules; it calls the model setters and the services.
  */
 public class MainFrame extends JFrame {
     private static final String CURRENCY = "NGN";
@@ -59,14 +53,14 @@ public class MainFrame extends JFrame {
 
     private static final int MIN_WIDTH = 900;
     private static final int MIN_HEIGHT = 560;
-    private static final int INITIAL_WIDTH = 1120;
-    private static final int INITIAL_HEIGHT = 680;
+    private static final int INITIAL_WIDTH = 1100;
+    private static final int INITIAL_HEIGHT = 660;
 
     private static final int FIELD_COLUMNS = 15;
-    private static final int FILTER_COLUMNS = 16;
+    private static final int FILTER_COLUMNS = 14;
     private static final int PAYSLIP_ROWS = 9;
     private static final int PAYSLIP_COLUMNS = 38;
-    private static final int TABLE_ROW_HEIGHT = 27;
+    private static final int TABLE_ROW_HEIGHT = 24;
 
     private static final int COL_ID = 0;
     private static final int COL_NAME = 1;
@@ -76,29 +70,15 @@ public class MainFrame extends JFrame {
     private static final int COL_BONUS = 5;
 
     private static final double QUICK_RAISE_SMALL = 0.10;
-    private static final int STATUS_FLASH_MS = 1100;
 
-    // UI colors
-    private static final Color CANVAS_BG = new Color(242, 245, 248);
-    private static final Color SURFACE_WHITE = Color.WHITE;
-    private static final Color INK_NAVY = new Color(24, 34, 53);
-    private static final Color TEXT_MUTED = new Color(75, 88, 108);
-    private static final Color STROKE_SUBTLE = new Color(209, 217, 226);
-    private static final Color STROKE_GRID = new Color(229, 234, 240);
-
-    private static final Color ACCENT_COBALT = new Color(37, 99, 235);
-    private static final Color ACCENT_COBALT_SOFT = new Color(239, 246, 255);
-    private static final Color PRIMARY_HOVER = new Color(39, 54, 82);
-    private static final Color SECONDARY_HOVER = new Color(241, 245, 249);
-
-    private static final Color NET_TEAL = new Color(15, 118, 110);
-    private static final Color TAX_AMBER = new Color(180, 83, 9);
-
-    private static final Color STATUS_NEUTRAL_BG = new Color(235, 240, 246);
-    private static final Color STATUS_ERROR_BG = new Color(254, 242, 242);
-    private static final Color STATUS_ERROR_FG = new Color(185, 28, 28);
-    private static final Color STATUS_SUCCESS_BG = new Color(240, 253, 250);
-    private static final Color STATUS_SUCCESS_FG = new Color(15, 118, 110);
+    private static final Color BACKGROUND = new Color(240, 242, 245);
+    private static final Color PANEL = Color.WHITE;
+    private static final Color BORDER = new Color(205, 210, 218);
+    private static final Color GRID_LINE = new Color(228, 231, 236);
+    private static final Color TEXT = new Color(30, 34, 40);
+    private static final Color TEXT_MUTED = new Color(90, 97, 108);
+    private static final Color ERROR_TEXT = new Color(176, 32, 32);
+    private static final Color SUCCESS_TEXT = new Color(20, 110, 60);
 
     private static final String[][] SAMPLE_PRESETS = {
         { "EMP-003", "Zainab Musa", "Product Designer", "Product", ROLE_EMPLOYEE, "95000.00", "10000.00" },
@@ -124,19 +104,16 @@ public class MainFrame extends JFrame {
     private final DefaultTableModel tableModel;
     private final JTable staffTable;
 
-    private final JLabel headerStatsLabel = new JLabel();
-    private final JLabel previewRateLabel = new JLabel("Enter salary and bonus to preview bracket");
-    private final JLabel previewAmountsLabel = new JLabel("Tax and net estimate appear here as you type");
-    private final JLabel previewHintLabel = new JLabel("Select a table row to inspect its 25% raise ceiling");
+    private final JLabel rosterCountLabel = new JLabel();
+    private final JLabel previewRateLabel = new JLabel();
+    private final JLabel previewAmountsLabel = new JLabel();
+    private final JLabel previewCapLabel = new JLabel();
 
-    private final JLabel summaryTotalsLabel = new JLabel("No payroll run yet");
-    private final SplitRatioBar splitRatioBar = new SplitRatioBar();
-    private final JButton copyPayslipsButton = createUtilityButton("Copy Payslips");
+    private final JLabel totalsLabel = new JLabel("Totals appear after you run payroll.");
+    private final JButton copyPayslipsButton = new JButton("Copy Payslips");
     private final JTextArea payslipArea = new JTextArea(PAYSLIP_ROWS, PAYSLIP_COLUMNS);
 
-    private final JLabel statusLabel = new JLabel("Ready.");
-    private final JPanel statusBanner = new JPanel(new BorderLayout(8, 0));
-    private final Timer statusFlashTimer;
+    private final JLabel statusLabel = new JLabel(" ");
 
     public MainFrame() {
         super("Payroll & Tax Engine");
@@ -155,323 +132,223 @@ public class MainFrame extends JFrame {
         staffTable = new JTable(tableModel);
         configureTable();
 
-        statusFlashTimer = new Timer(STATUS_FLASH_MS, e -> statusBanner.setBorder(createStatusBorder(STROKE_SUBTLE)));
-        statusFlashTimer.setRepeats(false);
-
-        JPanel root = new JPanel(new BorderLayout(12, 12));
-        root.setBackground(CANVAS_BG);
-        root.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        JPanel root = new JPanel(new BorderLayout(10, 10));
+        root.setBackground(BACKGROUND);
+        root.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setContentPane(root);
 
-        root.add(buildHeaderPanel(), BorderLayout.NORTH);
-        root.add(buildLeftPanel(), BorderLayout.WEST);
+        root.add(buildLeftColumn(), BorderLayout.WEST);
 
         JSplitPane centerSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, buildRosterPanel(), buildPayslipPanel());
-        centerSplit.setResizeWeight(0.50);
-        centerSplit.setDividerSize(8);
+        centerSplit.setResizeWeight(0.5);
         centerSplit.setBorder(null);
         centerSplit.setOpaque(false);
-
         root.add(centerSplit, BorderLayout.CENTER);
-        root.add(buildBottomPanel(), BorderLayout.SOUTH);
 
-        wireLiveListeners();
+        root.add(buildBottomBar(), BorderLayout.SOUTH);
+
+        wireListeners();
         seedInitialStaff();
         refreshTable();
-        updateHeaderStats();
-        showEmptyPayslipPrompt();
-        updateLivePreview();
-        setNeutralStatus("Ready. Add staff, select a row to update salary, or run payroll.");
+        updateRosterCount();
+        payslipArea.setText("No payslips yet. Click Run Payroll to make one for each person in the roster.");
+        updatePreview();
+        setNeutralStatus("Tax rates in this app are illustrative and do not follow any real tax law.");
     }
 
-    private JPanel buildHeaderPanel() {
-        JPanel header = new JPanel(new BorderLayout(12, 2));
-        header.setOpaque(false);
+    private JPanel buildLeftColumn() {
+        JPanel column = new JPanel(new BorderLayout(0, 10));
+        column.setOpaque(false);
 
-        JPanel titleStack = new JPanel(new BorderLayout(0, 2));
-        titleStack.setOpaque(false);
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBackground(PANEL);
+        form.setBorder(panelBorder());
 
-        JLabel title = new JLabel("Payroll & Tax Engine");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 19f));
-        title.setForeground(INK_NAVY);
-
-        JLabel subtitle = new JLabel("COS 301 payroll demo. Tax rates are illustrative (" + CURRENCY + ").");
-        subtitle.setFont(subtitle.getFont().deriveFont(Font.PLAIN, 12f));
-        subtitle.setForeground(TEXT_MUTED);
-
-        titleStack.add(title, BorderLayout.NORTH);
-        titleStack.add(subtitle, BorderLayout.SOUTH);
-
-        headerStatsLabel.setFont(headerStatsLabel.getFont().deriveFont(Font.BOLD, 12f));
-        headerStatsLabel.setForeground(INK_NAVY);
-        headerStatsLabel.setBackground(SURFACE_WHITE);
-        headerStatsLabel.setOpaque(true);
-        headerStatsLabel.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(STROKE_SUBTLE),
-            BorderFactory.createEmptyBorder(6, 10, 6, 10)
-        ));
-
-        header.add(titleStack, BorderLayout.WEST);
-        header.add(headerStatsLabel, BorderLayout.EAST);
-        return header;
-    }
-
-    private JPanel buildLeftPanel() {
-        JPanel container = new JPanel(new BorderLayout(0, 10));
-        container.setOpaque(false);
-
-        JPanel formCard = new JPanel(new BorderLayout(0, 8));
-        formCard.setBackground(SURFACE_WHITE);
-        formCard.setBorder(createSurfaceBorder());
-
-        JPanel cardTop = new JPanel(new BorderLayout(8, 0));
-        cardTop.setOpaque(false);
-        JLabel sectionTitle = new JLabel("Staff Details");
-        sectionTitle.setFont(sectionTitle.getFont().deriveFont(Font.BOLD, 13f));
-        sectionTitle.setForeground(INK_NAVY);
-
-        JButton sampleButton = createUtilityButton("Fill Sample");
-        sampleButton.setToolTipText("Fill the form with a realistic sample staff record for quick testing");
-        sampleButton.addActionListener(e -> handleFillSample());
-
-        cardTop.add(sectionTitle, BorderLayout.WEST);
-        cardTop.add(sampleButton, BorderLayout.EAST);
-
-        JPanel formGrid = new JPanel(new GridBagLayout());
-        formGrid.setOpaque(false);
-
-        styleField(idField, "Staff ID", "Example: EMP-004\u2026");
-        styleField(nameField, "Full Name", "Example: Tunde Adeyemi\u2026");
-        styleField(jobTitleField, "Job Title", "Example: Product Analyst\u2026");
-        styleField(departmentField, "Department", "Example: Finance\u2026");
-        styleField(salaryField, "Base Salary in " + CURRENCY, "Positive amount, e.g. 85000.00\u2026");
-        styleField(bonusField, "Bonus in " + CURRENCY, "0 or greater, e.g. 15000.00\u2026");
-
-        roleCombo.setBackground(SURFACE_WHITE);
-        roleCombo.setForeground(INK_NAVY);
         roleCombo.getAccessibleContext().setAccessibleName("Role");
-        roleCombo.setToolTipText("Select Employee or Manager (+5% illustrative surcharge)");
+        roleCombo.setToolTipText("Managers pay an extra 5% on top of their bracket");
+        setHelp(idField, "Staff ID", "For example, EMP-004");
+        setHelp(nameField, "Name", "Full name");
+        setHelp(jobTitleField, "Job title", "For example, Product Analyst");
+        setHelp(departmentField, "Department", "For example, Finance");
+        setHelp(salaryField, "Base salary in " + CURRENCY, "Must be more than 0");
+        setHelp(bonusField, "Bonus in " + CURRENCY, "0 or more");
+
+        JButton sampleButton = new JButton("Fill Sample");
+        sampleButton.setMnemonic(KeyEvent.VK_F);
+        sampleButton.setToolTipText("Put one of three example records in the form");
+        sampleButton.addActionListener(e -> handleFillSample());
 
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(4, 0, 4, 8);
         gbc.anchor = GridBagConstraints.WEST;
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
-        int row = 0;
-        addFormRow(formGrid, gbc, row++, "ID:", idField);
-        addFormRow(formGrid, gbc, row++, "Name:", nameField);
-        addFormRow(formGrid, gbc, row++, "Job Title:", jobTitleField);
-        addFormRow(formGrid, gbc, row++, "Department:", departmentField);
-        addFormRow(formGrid, gbc, row++, "Role:", roleCombo);
-        addFormRow(formGrid, gbc, row++, "Base Salary (" + CURRENCY + "):", salaryField);
-        addFormRow(formGrid, gbc, row++, "Bonus (" + CURRENCY + "):", bonusField);
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        form.add(sectionTitle("Staff details"), gbc);
+        gbc.gridx = 1;
+        gbc.fill = GridBagConstraints.NONE;
+        gbc.anchor = GridBagConstraints.EAST;
+        form.add(sampleButton, gbc);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.anchor = GridBagConstraints.WEST;
 
-        formCard.add(cardTop, BorderLayout.NORTH);
-        formCard.add(formGrid, BorderLayout.CENTER);
+        int row = 1;
+        addFormRow(form, gbc, row++, "ID:", idField);
+        addFormRow(form, gbc, row++, "Name:", nameField);
+        addFormRow(form, gbc, row++, "Job title:", jobTitleField);
+        addFormRow(form, gbc, row++, "Department:", departmentField);
+        addFormRow(form, gbc, row++, "Role:", roleCombo);
+        addFormRow(form, gbc, row++, "Base salary (" + CURRENCY + "):", salaryField);
+        addFormRow(form, gbc, row++, "Bonus (" + CURRENCY + "):", bonusField);
 
-        // Live Tax & Raise Preview strip
-        JPanel previewCard = new JPanel(new GridBagLayout());
-        previewCard.setBackground(ACCENT_COBALT_SOFT);
-        previewCard.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(new Color(191, 219, 254)),
-            BorderFactory.createEmptyBorder(9, 11, 9, 11)
-        ));
-
-        GridBagConstraints pGbc = new GridBagConstraints();
-        pGbc.gridx = 0;
-        pGbc.weightx = 1.0;
-        pGbc.fill = GridBagConstraints.HORIZONTAL;
-        pGbc.anchor = GridBagConstraints.WEST;
-
-        JLabel previewHeading = new JLabel("Live Tax Preview");
-        previewHeading.setFont(previewHeading.getFont().deriveFont(Font.BOLD, 12f));
-        previewHeading.setForeground(ACCENT_COBALT);
-
-        previewRateLabel.setFont(previewRateLabel.getFont().deriveFont(Font.BOLD, 12f));
-        previewRateLabel.setForeground(INK_NAVY);
-
+        JPanel preview = new JPanel(new GridLayout(0, 1, 0, 3));
+        preview.setBackground(PANEL);
+        preview.setBorder(panelBorder());
         previewAmountsLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        previewAmountsLabel.setForeground(INK_NAVY);
+        previewCapLabel.setForeground(TEXT_MUTED);
+        preview.add(sectionTitle("Tax preview"));
+        preview.add(previewRateLabel);
+        preview.add(previewAmountsLabel);
+        preview.add(previewCapLabel);
 
-        previewHintLabel.setFont(previewHintLabel.getFont().deriveFont(Font.PLAIN, 11f));
-        previewHintLabel.setForeground(TEXT_MUTED);
-
-        pGbc.gridy = 0;
-        pGbc.insets = new Insets(0, 0, 4, 0);
-        previewCard.add(previewHeading, pGbc);
-
-        pGbc.gridy = 1;
-        pGbc.insets = new Insets(0, 0, 2, 0);
-        previewCard.add(previewRateLabel, pGbc);
-
-        pGbc.gridy = 2;
-        pGbc.insets = new Insets(0, 0, 4, 0);
-        previewCard.add(previewAmountsLabel, pGbc);
-
-        pGbc.gridy = 3;
-        pGbc.insets = new Insets(0, 0, 0, 0);
-        previewCard.add(previewHintLabel, pGbc);
-
-        container.add(formCard, BorderLayout.CENTER);
-        container.add(previewCard, BorderLayout.SOUTH);
-        return container;
+        column.add(form, BorderLayout.CENTER);
+        column.add(preview, BorderLayout.SOUTH);
+        return column;
     }
 
     private JPanel buildRosterPanel() {
-        JPanel card = new JPanel(new BorderLayout(0, 8));
-        card.setBackground(SURFACE_WHITE);
-        card.setBorder(createSurfaceBorder());
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.setBackground(PANEL);
+        panel.setBorder(panelBorder());
+
+        JLabel filterLabel = new JLabel("Filter:");
+        filterLabel.setDisplayedMnemonic(KeyEvent.VK_I);
+        filterLabel.setLabelFor(filterField);
+        setHelp(filterField, "Filter roster", "Matches ID, name, role or department");
+
+        rosterCountLabel.setForeground(TEXT_MUTED);
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        left.setOpaque(false);
+        left.add(sectionTitle("Staff roster"));
+        left.add(filterLabel);
+        left.add(filterField);
+        left.add(rosterCountLabel);
+
+        JButton raise10Button = new JButton("+10% Raise");
+        raise10Button.setToolTipText("Put the selected person's salary plus 10% into Base salary");
+        raise10Button.addActionListener(e -> handleQuickRaise(QUICK_RAISE_SMALL));
+
+        JButton raiseMaxButton = new JButton("+25% Max");
+        raiseMaxButton.setToolTipText("Put the selected person's salary plus 25% (the cap) into Base salary");
+        raiseMaxButton.addActionListener(e -> handleQuickRaise(Employee.MAX_RAISE_RATE));
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        right.setOpaque(false);
+        right.add(raise10Button);
+        right.add(raiseMaxButton);
 
         JPanel toolbar = new JPanel(new BorderLayout(8, 0));
         toolbar.setOpaque(false);
-
-        JPanel leftTools = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        leftTools.setOpaque(false);
-
-        JLabel title = new JLabel("Staff Roster");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
-        title.setForeground(INK_NAVY);
-
-        JLabel filterLabel = new JLabel("Filter:");
-        filterLabel.setForeground(TEXT_MUTED);
-        filterLabel.setLabelFor(filterField);
-        styleField(filterField, "Filter staff roster", "Search by ID, name, role, or department\u2026");
-
-        leftTools.add(title);
-        leftTools.add(filterLabel);
-        leftTools.add(filterField);
-
-        JPanel quickRaiseTools = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        quickRaiseTools.setOpaque(false);
-
-        JButton raise10Button = createUtilityButton("+10% Raise");
-        raise10Button.setToolTipText("Fill Base Salary with a 10% raise for the selected staff row");
-        raise10Button.addActionListener(e -> handleQuickRaise(QUICK_RAISE_SMALL));
-
-        JButton raiseMaxButton = createUtilityButton("+25% Max");
-        raiseMaxButton.setToolTipText("Fill Base Salary with the maximum 25% raise for the selected staff row");
-        raiseMaxButton.addActionListener(e -> handleQuickRaise(Employee.MAX_RAISE_RATE));
-
-        quickRaiseTools.add(raise10Button);
-        quickRaiseTools.add(raiseMaxButton);
-
-        toolbar.add(leftTools, BorderLayout.WEST);
-        toolbar.add(quickRaiseTools, BorderLayout.EAST);
+        toolbar.add(left, BorderLayout.WEST);
+        toolbar.add(right, BorderLayout.EAST);
 
         JScrollPane tableScroll = new JScrollPane(staffTable);
-        tableScroll.getViewport().setBackground(SURFACE_WHITE);
-        tableScroll.setBorder(BorderFactory.createLineBorder(STROKE_GRID));
+        tableScroll.getViewport().setBackground(PANEL);
+        tableScroll.setBorder(BorderFactory.createLineBorder(GRID_LINE));
 
-        card.add(toolbar, BorderLayout.NORTH);
-        card.add(tableScroll, BorderLayout.CENTER);
-        return card;
+        panel.add(toolbar, BorderLayout.NORTH);
+        panel.add(tableScroll, BorderLayout.CENTER);
+        return panel;
     }
 
     private JPanel buildPayslipPanel() {
-        JPanel card = new JPanel(new BorderLayout(0, 8));
-        card.setBackground(SURFACE_WHITE);
-        card.setBorder(createSurfaceBorder());
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.setBackground(PANEL);
+        panel.setBorder(panelBorder());
 
-        JPanel headerRow = new JPanel(new BorderLayout(8, 0));
-        headerRow.setOpaque(false);
-
-        JLabel title = new JLabel("Payroll Payslips (" + CURRENCY + ")");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
-        title.setForeground(INK_NAVY);
-
+        copyPayslipsButton.setMnemonic(KeyEvent.VK_C);
         copyPayslipsButton.setEnabled(false);
-        copyPayslipsButton.setToolTipText("Copy generated payslips to the system clipboard");
+        copyPayslipsButton.setToolTipText("Copy the payslip text to the clipboard");
         copyPayslipsButton.addActionListener(e -> handleCopyPayslips());
 
-        headerRow.add(title, BorderLayout.WEST);
-        headerRow.add(copyPayslipsButton, BorderLayout.EAST);
+        totalsLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        totalsLabel.setForeground(TEXT_MUTED);
 
-        JPanel summaryStrip = new JPanel(new BorderLayout(10, 4));
-        summaryStrip.setBackground(CANVAS_BG);
-        summaryStrip.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(STROKE_GRID),
-            BorderFactory.createEmptyBorder(6, 8, 6, 8)
-        ));
-        summaryTotalsLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        summaryTotalsLabel.setForeground(INK_NAVY);
-        summaryStrip.add(summaryTotalsLabel, BorderLayout.NORTH);
-        summaryStrip.add(splitRatioBar, BorderLayout.SOUTH);
+        JPanel header = new JPanel(new BorderLayout(8, 4));
+        header.setOpaque(false);
+        header.add(sectionTitle("Payslips (" + CURRENCY + ")"), BorderLayout.WEST);
+        header.add(copyPayslipsButton, BorderLayout.EAST);
+        header.add(totalsLabel, BorderLayout.SOUTH);
 
         payslipArea.setEditable(false);
         payslipArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        payslipArea.setForeground(INK_NAVY);
-        payslipArea.setBackground(SURFACE_WHITE);
         payslipArea.setMargin(new Insets(8, 10, 8, 10));
-        payslipArea.getAccessibleContext().setAccessibleName("Generated Payslips");
+        payslipArea.getAccessibleContext().setAccessibleName("Payslips");
 
         JScrollPane scroll = new JScrollPane(payslipArea);
-        scroll.setBorder(BorderFactory.createLineBorder(STROKE_GRID));
+        scroll.setBorder(BorderFactory.createLineBorder(GRID_LINE));
 
-        JPanel body = new JPanel(new BorderLayout(0, 6));
-        body.setOpaque(false);
-        body.add(summaryStrip, BorderLayout.NORTH);
-        body.add(scroll, BorderLayout.CENTER);
-
-        card.add(headerRow, BorderLayout.NORTH);
-        card.add(body, BorderLayout.CENTER);
-        return card;
+        panel.add(header, BorderLayout.NORTH);
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
     }
 
-    private JPanel buildBottomPanel() {
-        JPanel bottomPanel = new JPanel(new BorderLayout(8, 8));
-        bottomPanel.setOpaque(false);
-
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        buttonPanel.setOpaque(false);
-
-        JButton addButton = createActionButton("Add Staff", KeyEvent.VK_A, false);
-        addButton.setToolTipText("Validate form fields and add a staff member (Alt+A)");
+    private JPanel buildBottomBar() {
+        JButton addButton = new JButton("Add Staff");
+        addButton.setMnemonic(KeyEvent.VK_A);
+        addButton.setToolTipText("Add the person in the form to the roster (Alt+A)");
         addButton.addActionListener(e -> handleAddStaff());
 
-        JButton updateSalaryButton = createActionButton("Update Salary", KeyEvent.VK_U, false);
-        updateSalaryButton.setToolTipText("Apply Base Salary to the selected staff row (Alt+U)");
+        JButton updateSalaryButton = new JButton("Update Salary");
+        updateSalaryButton.setMnemonic(KeyEvent.VK_U);
+        updateSalaryButton.setToolTipText("Set the selected person's salary to Base salary (Alt+U)");
         updateSalaryButton.addActionListener(e -> handleUpdateSalary());
 
-        JButton runPayrollButton = createActionButton("Run Payroll", KeyEvent.VK_R, true);
-        runPayrollButton.setToolTipText("Run payroll across all staff and generate payslips (Alt+R)");
+        JButton runPayrollButton = new JButton("Run Payroll");
+        runPayrollButton.setMnemonic(KeyEvent.VK_R);
+        runPayrollButton.setFont(runPayrollButton.getFont().deriveFont(Font.BOLD));
+        runPayrollButton.setToolTipText("Work out gross, tax and net pay for everyone (Alt+R)");
         runPayrollButton.addActionListener(e -> handleRunPayroll());
 
-        buttonPanel.add(addButton);
-        buttonPanel.add(updateSalaryButton);
-        buttonPanel.add(runPayrollButton);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        buttons.setOpaque(false);
+        buttons.add(addButton);
+        buttons.add(updateSalaryButton);
+        buttons.add(runPayrollButton);
 
-        statusBanner.setBackground(STATUS_NEUTRAL_BG);
-        statusBanner.setBorder(createStatusBorder(STROKE_SUBTLE));
-        statusLabel.setForeground(INK_NAVY);
-        statusBanner.add(statusLabel, BorderLayout.CENTER);
+        JPanel statusPanel = new JPanel(new BorderLayout());
+        statusPanel.setBackground(PANEL);
+        statusPanel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(BORDER),
+            BorderFactory.createEmptyBorder(6, 10, 6, 10)
+        ));
+        statusPanel.add(statusLabel, BorderLayout.CENTER);
 
-        bottomPanel.add(buttonPanel, BorderLayout.NORTH);
-        bottomPanel.add(statusBanner, BorderLayout.SOUTH);
-        return bottomPanel;
+        JPanel bar = new JPanel(new BorderLayout(0, 8));
+        bar.setOpaque(false);
+        bar.add(buttons, BorderLayout.NORTH);
+        bar.add(statusPanel, BorderLayout.SOUTH);
+        return bar;
     }
 
     private void configureTable() {
         staffTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         staffTable.setFillsViewportHeight(true);
         staffTable.setRowHeight(TABLE_ROW_HEIGHT);
-        staffTable.setGridColor(STROKE_GRID);
-        staffTable.setShowHorizontalLines(true);
+        staffTable.setGridColor(GRID_LINE);
         staffTable.setShowVerticalLines(false);
         staffTable.getTableHeader().setReorderingAllowed(false);
-        staffTable.getTableHeader().setFont(staffTable.getTableHeader().getFont().deriveFont(Font.BOLD));
-        staffTable.getAccessibleContext().setAccessibleName("Staff Roster Table");
-        staffTable.getAccessibleContext().setAccessibleDescription(
-            "Lists staff ID, name, role, department, salary, and bonus in " + CURRENCY
-        );
+        staffTable.getAccessibleContext().setAccessibleName("Staff roster");
 
-        DefaultTableCellRenderer numericRenderer = new DefaultTableCellRenderer() {
+        DefaultTableCellRenderer moneyRenderer = new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(
                     JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
                 setHorizontalAlignment(SwingConstants.RIGHT);
                 setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-                setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 10));
                 return this;
             }
         };
@@ -483,72 +360,59 @@ public class MainFrame extends JFrame {
         columnModel.getColumn(COL_DEPARTMENT).setPreferredWidth(105);
         columnModel.getColumn(COL_SALARY).setPreferredWidth(115);
         columnModel.getColumn(COL_BONUS).setPreferredWidth(105);
-        columnModel.getColumn(COL_SALARY).setCellRenderer(numericRenderer);
-        columnModel.getColumn(COL_BONUS).setCellRenderer(numericRenderer);
+        columnModel.getColumn(COL_SALARY).setCellRenderer(moneyRenderer);
+        columnModel.getColumn(COL_BONUS).setCellRenderer(moneyRenderer);
     }
 
-    private void wireLiveListeners() {
-        DocumentListener previewListener = new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                updateLivePreview();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                updateLivePreview();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                updateLivePreview();
-            }
-        };
-
-        salaryField.getDocument().addDocumentListener(previewListener);
-        bonusField.getDocument().addDocumentListener(previewListener);
-        roleCombo.addActionListener(e -> updateLivePreview());
+    private void wireListeners() {
+        salaryField.getDocument().addDocumentListener(onChange(this::updatePreview));
+        bonusField.getDocument().addDocumentListener(onChange(this::updatePreview));
+        roleCombo.addActionListener(e -> updatePreview());
         staffTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
-                updateLivePreview();
+                updatePreview();
             }
         });
+        filterField.getDocument().addDocumentListener(onChange(this::refreshTable));
+    }
 
-        filterField.getDocument().addDocumentListener(new DocumentListener() {
+    private static DocumentListener onChange(Runnable action) {
+        return new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
-                refreshTable();
+                action.run();
             }
 
             @Override
             public void removeUpdate(DocumentEvent e) {
-                refreshTable();
+                action.run();
             }
 
             @Override
             public void changedUpdate(DocumentEvent e) {
-                refreshTable();
+                action.run();
             }
-        });
+        };
     }
 
-    private void styleField(JTextField field, String accessibleName, String tooltip) {
+    private JLabel sectionTitle(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(label.getFont().deriveFont(Font.BOLD));
+        label.setForeground(TEXT);
+        return label;
+    }
+
+    private void setHelp(JTextField field, String accessibleName, String tooltip) {
         field.getAccessibleContext().setAccessibleName(accessibleName);
         field.setToolTipText(tooltip);
-        field.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(STROKE_SUBTLE),
-            BorderFactory.createEmptyBorder(5, 7, 5, 7)
-        ));
     }
 
     private void addFormRow(JPanel panel, GridBagConstraints gbc, int row, String labelText, JComponent input) {
         JLabel label = new JLabel(labelText);
-        label.setForeground(INK_NAVY);
         label.setLabelFor(input);
 
         gbc.gridx = 0;
         gbc.gridy = row;
-        gbc.gridwidth = 1;
         gbc.weightx = 0.0;
         panel.add(label, gbc);
 
@@ -557,79 +421,10 @@ public class MainFrame extends JFrame {
         panel.add(input, gbc);
     }
 
-    private JButton createActionButton(String text, int mnemonic, boolean primary) {
-        JButton button = new JButton(text);
-        button.setMnemonic(mnemonic);
-        button.setFocusPainted(true);
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setFont(button.getFont().deriveFont(Font.BOLD));
-
-        Color restBg = primary ? INK_NAVY : SURFACE_WHITE;
-        Color hoverBg = primary ? PRIMARY_HOVER : SECONDARY_HOVER;
-        Color fg = primary ? Color.WHITE : INK_NAVY;
-
-        button.setBackground(restBg);
-        button.setForeground(fg);
-        button.setOpaque(true);
-        button.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(primary ? INK_NAVY : STROKE_SUBTLE),
-            BorderFactory.createEmptyBorder(7, 14, 7, 14)
-        ));
-
-        button.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                button.setBackground(hoverBg);
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                button.setBackground(restBg);
-            }
-        });
-        return button;
-    }
-
-    private JButton createUtilityButton(String text) {
-        JButton button = new JButton(text);
-        button.setFocusPainted(true);
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setFont(button.getFont().deriveFont(Font.PLAIN, 11.5f));
-        button.setBackground(CANVAS_BG);
-        button.setForeground(INK_NAVY);
-        button.setOpaque(true);
-        button.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(STROKE_SUBTLE),
-            BorderFactory.createEmptyBorder(4, 9, 4, 9)
-        ));
-
-        button.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                if (button.isEnabled()) {
-                    button.setBackground(SECONDARY_HOVER);
-                }
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                button.setBackground(CANVAS_BG);
-            }
-        });
-        return button;
-    }
-
-    private Border createSurfaceBorder() {
+    private Border panelBorder() {
         return BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(STROKE_SUBTLE),
-            BorderFactory.createEmptyBorder(11, 12, 11, 12)
-        );
-    }
-
-    private Border createStatusBorder(Color lineColor) {
-        return BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(lineColor),
-            BorderFactory.createEmptyBorder(7, 10, 7, 10)
+            BorderFactory.createLineBorder(BORDER),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)
         );
     }
 
@@ -641,19 +436,19 @@ public class MainFrame extends JFrame {
 
     private void refreshTable() {
         String query = filterField.getText().trim().toLowerCase(Locale.US);
-        int selectedModelIndex = getSelectedStaffIndex();
+        int selectedIndex = getSelectedStaffIndex();
 
         visibleIndices.clear();
         tableModel.setRowCount(0);
 
-        int restoredVisibleRow = -1;
+        int rowToReselect = -1;
         for (int i = 0; i < staff.size(); i++) {
             Employee member = staff.get(i);
             if (!matchesFilter(member, query)) {
                 continue;
             }
-            if (i == selectedModelIndex) {
-                restoredVisibleRow = visibleIndices.size();
+            if (i == selectedIndex) {
+                rowToReselect = visibleIndices.size();
             }
             visibleIndices.add(i);
             tableModel.addRow(new Object[] {
@@ -666,9 +461,10 @@ public class MainFrame extends JFrame {
             });
         }
 
-        if (restoredVisibleRow >= 0) {
-            staffTable.setRowSelectionInterval(restoredVisibleRow, restoredVisibleRow);
+        if (rowToReselect >= 0) {
+            staffTable.setRowSelectionInterval(rowToReselect, rowToReselect);
         }
+        updateRosterCount();
     }
 
     private boolean matchesFilter(Employee member, String query) {
@@ -689,41 +485,29 @@ public class MainFrame extends JFrame {
         return visibleIndices.get(viewRow);
     }
 
-    private void updateHeaderStats() {
-        double totalBasePlusBonus = 0.0;
-        for (Employee member : staff) {
-            totalBasePlusBonus += member.getSalary();
-            totalBasePlusBonus += member.getBonus();
+    private void updateRosterCount() {
+        if (visibleIndices.size() == staff.size()) {
+            rosterCountLabel.setText(peopleCount(staff.size()));
+        } else {
+            rosterCountLabel.setText(visibleIndices.size() + " of " + staff.size() + " shown");
         }
-        String unit = staff.size() == 1 ? "staff member" : "staff members";
-        headerStatsLabel.setText(staff.size() + " " + unit + "  |  Roster Gross: " + CURRENCY + " " + formatMoney(totalBasePlusBonus));
     }
 
-    private void showEmptyPayslipPrompt() {
-        payslipArea.setText(
-            "No payslips generated yet." + System.lineSeparator()
-                + "Select Run Payroll to generate payslips for " + staff.size() + " staff members."
-        );
-        payslipArea.setCaretPosition(0);
-    }
-
-    private void updateLivePreview() {
+    private void updatePreview() {
         int selectedIndex = getSelectedStaffIndex();
         if (selectedIndex >= 0) {
             Employee selected = staff.get(selectedIndex);
-            double maxAllowed = selected.getSalary() * (1.0 + Employee.MAX_RAISE_RATE);
-            previewHintLabel.setText(
-                selected.getName() + " max +25% salary: " + CURRENCY + " " + formatMoney(maxAllowed)
-            );
+            double cap = selected.getSalary() * (1.0 + Employee.MAX_RAISE_RATE);
+            previewCapLabel.setText(selected.getName() + " can go up to " + formatMoney(cap) + " (25% cap)");
         } else {
-            previewHintLabel.setText("Select a table row to inspect its 25% raise ceiling");
+            previewCapLabel.setText("Select a row to see its 25% raise cap");
         }
 
         String salaryText = salaryField.getText().trim();
         String bonusText = bonusField.getText().trim();
         if (salaryText.isEmpty()) {
-            previewRateLabel.setText("Enter Base Salary and Bonus to preview tax");
-            previewAmountsLabel.setText("Bracket tier and net estimate update live");
+            previewRateLabel.setText("Type a base salary to see the rate");
+            previewAmountsLabel.setText(" ");
             return;
         }
 
@@ -738,16 +522,18 @@ public class MainFrame extends JFrame {
             double tax = gross * rate;
             double net = gross - tax;
 
-            int pct = (int) Math.round(rate * 100.0);
-            String tierNote = status.equals(ROLE_MANAGER) ? "includes +5% Manager surcharge" : "standard bracket";
-            previewRateLabel.setText(pct + "% illustrative rate (" + tierNote + ")");
+            String rateText = "Tax rate: " + Math.round(rate * 100.0) + "%";
+            if (status.equals(ROLE_MANAGER)) {
+                rateText += " (includes 5% manager surcharge)";
+            }
+            previewRateLabel.setText(rateText);
             previewAmountsLabel.setText(
-                "Gross " + formatMoney(gross) + " | Tax " + formatMoney(tax) + " | Net " + formatMoney(net)
+                "Gross " + formatMoney(gross) + "  Tax " + formatMoney(tax) + "  Net " + formatMoney(net)
             );
         } catch (IllegalArgumentException ex) {
-            // Covers both NumberFormatException during typing and negative/non-finite TaxCalculator inputs.
-            previewRateLabel.setText("Waiting for valid non-negative numbers");
-            previewAmountsLabel.setText("Tax and net estimate appear once amounts are valid");
+            // Catches NumberFormatException while typing and negative amounts rejected by TaxCalculator.
+            previewRateLabel.setText("Salary and bonus need to be numbers of 0 or more");
+            previewAmountsLabel.setText(" ");
         }
     }
 
@@ -762,13 +548,13 @@ public class MainFrame extends JFrame {
         roleCombo.setSelectedItem(sample[4]);
         salaryField.setText(sample[5]);
         bonusField.setText(sample[6]);
-        setNeutralStatus("Loaded sample preset for " + sample[1] + ". Edit any field or click Add Staff.");
+        setNeutralStatus("Filled the form with " + sample[1] + ". Edit it or click Add Staff.");
     }
 
     private void handleQuickRaise(double raiseRate) {
         int selectedIndex = getSelectedStaffIndex();
         if (selectedIndex < 0) {
-            setErrorStatus("Select a staff row in the Staff Roster table first, then choose a quick raise.");
+            setErrorStatus("Select someone in the roster first.");
             staffTable.requestFocusInWindow();
             return;
         }
@@ -776,10 +562,9 @@ public class MainFrame extends JFrame {
         double suggested = selected.getSalary() * (1.0 + raiseRate);
         salaryField.setText(formatMoney(suggested));
         salaryField.requestFocusInWindow();
-        int pct = (int) Math.round(raiseRate * 100.0);
         setNeutralStatus(
-            "Filled Base Salary with +" + pct + "% for " + selected.getName()
-                + " (" + CURRENCY + " " + formatMoney(suggested) + "). Click Update Salary to apply."
+            "Base salary set to " + formatMoney(suggested) + " for " + selected.getName()
+                + ". Click Update Salary to save it."
         );
     }
 
@@ -795,7 +580,7 @@ public class MainFrame extends JFrame {
         try {
             salary = Double.parseDouble(salaryField.getText().trim());
         } catch (NumberFormatException ex) {
-            setErrorStatus("Enter a valid number for Base Salary (such as 85000).");
+            setErrorStatus("Base salary has to be a number, like 85000.");
             salaryField.requestFocusInWindow();
             return;
         }
@@ -804,7 +589,7 @@ public class MainFrame extends JFrame {
         try {
             bonus = Double.parseDouble(bonusField.getText().trim());
         } catch (NumberFormatException ex) {
-            setErrorStatus("Enter a valid number of 0 or higher for Bonus.");
+            setErrorStatus("Bonus has to be a number. Use 0 for no bonus.");
             bonusField.requestFocusInWindow();
             return;
         }
@@ -816,9 +601,8 @@ public class MainFrame extends JFrame {
 
             staff.add(member);
             refreshTable();
-            updateHeaderStats();
             clearForm();
-            setSuccessStatus("Added " + member.getStatus() + " " + member.getName() + ".");
+            setSuccessStatus("Added " + member.getName() + " as " + member.getStatus() + ".");
         } catch (IllegalArgumentException ex) {
             setErrorStatus(ex.getMessage());
         }
@@ -827,7 +611,7 @@ public class MainFrame extends JFrame {
     private void handleUpdateSalary() {
         int selectedIndex = getSelectedStaffIndex();
         if (selectedIndex < 0) {
-            setErrorStatus("Select a staff row in the Staff Roster table first, then click Update Salary.");
+            setErrorStatus("Select someone in the roster, then click Update Salary.");
             staffTable.requestFocusInWindow();
             return;
         }
@@ -836,7 +620,7 @@ public class MainFrame extends JFrame {
         try {
             newSalary = Double.parseDouble(salaryField.getText().trim());
         } catch (NumberFormatException ex) {
-            setErrorStatus("Enter a valid number for Base Salary (such as 120000).");
+            setErrorStatus("Base salary has to be a number, like 120000.");
             salaryField.requestFocusInWindow();
             return;
         }
@@ -845,11 +629,8 @@ public class MainFrame extends JFrame {
         try {
             selected.setSalary(newSalary);
             refreshTable();
-            updateHeaderStats();
-            updateLivePreview();
-            setSuccessStatus(
-                "Updated salary for " + selected.getName() + " to " + CURRENCY + " " + formatMoney(selected.getSalary()) + "."
-            );
+            updatePreview();
+            setSuccessStatus(selected.getName() + "'s salary is now " + formatMoney(selected.getSalary()) + ".");
         } catch (IllegalArgumentException ex) {
             setErrorStatus(ex.getMessage());
             salaryField.requestFocusInWindow();
@@ -859,7 +640,7 @@ public class MainFrame extends JFrame {
     private void handleRunPayroll() {
         try {
             List<Payslip> payslips = payrollService.run(staff);
-            StringBuilder sb = new StringBuilder();
+            StringBuilder text = new StringBuilder();
             double totalGross = 0.0;
             double totalTax = 0.0;
             double totalNet = 0.0;
@@ -871,38 +652,29 @@ public class MainFrame extends JFrame {
                 totalNet += slip.net();
 
                 if (i > 0) {
-                    sb.append(System.lineSeparator()).append("--------------------------------").append(System.lineSeparator());
+                    text.append(System.lineSeparator()).append(System.lineSeparator());
                 }
-                sb.append(slip.format());
+                text.append(slip.format());
             }
 
-            payslipArea.setText(sb.toString());
+            payslipArea.setText(text.toString());
             payslipArea.setCaretPosition(0);
             copyPayslipsButton.setEnabled(true);
-
-            summaryTotalsLabel.setText(
-                "Gross " + formatMoney(totalGross)
-                    + "  |  Tax " + formatMoney(totalTax)
-                    + "  |  Net " + formatMoney(totalNet)
+            totalsLabel.setText(
+                "Total gross " + formatMoney(totalGross)
+                    + ", tax " + formatMoney(totalTax)
+                    + ", net " + formatMoney(totalNet)
             );
-            splitRatioBar.setValues(totalNet, totalTax);
-
-            String unit = payslips.size() == 1 ? "staff member" : "staff members";
-            setSuccessStatus("Payroll completed for " + payslips.size() + " " + unit + ".");
+            setSuccessStatus("Ran payroll for " + peopleCount(payslips.size()) + ".");
         } catch (IllegalArgumentException ex) {
             setErrorStatus(ex.getMessage());
         }
     }
 
     private void handleCopyPayslips() {
-        String text = payslipArea.getText();
-        if (text == null || text.isBlank()) {
-            setErrorStatus("Run Payroll first before copying payslips.");
-            return;
-        }
-        StringSelection selection = new StringSelection(text);
+        StringSelection selection = new StringSelection(payslipArea.getText());
         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, null);
-        setSuccessStatus("Copied payslips to clipboard.");
+        setSuccessStatus("Copied the payslips to the clipboard.");
     }
 
     private void clearForm() {
@@ -913,78 +685,28 @@ public class MainFrame extends JFrame {
         salaryField.setText("");
         bonusField.setText("");
         roleCombo.setSelectedItem(ROLE_EMPLOYEE);
-        updateLivePreview();
     }
 
     private void setNeutralStatus(String message) {
-        statusBanner.setBackground(STATUS_NEUTRAL_BG);
-        statusBanner.setBorder(createStatusBorder(STROKE_SUBTLE));
-        statusLabel.setForeground(INK_NAVY);
+        statusLabel.setForeground(TEXT);
         statusLabel.setText(message);
     }
 
     private void setErrorStatus(String message) {
-        statusBanner.setBackground(STATUS_ERROR_BG);
-        statusBanner.setBorder(createStatusBorder(STATUS_ERROR_FG));
-        statusLabel.setForeground(STATUS_ERROR_FG);
+        statusLabel.setForeground(ERROR_TEXT);
         statusLabel.setText("Error: " + message);
-        statusFlashTimer.restart();
     }
 
     private void setSuccessStatus(String message) {
-        statusBanner.setBackground(STATUS_SUCCESS_BG);
-        statusBanner.setBorder(createStatusBorder(STATUS_SUCCESS_FG));
-        statusLabel.setForeground(STATUS_SUCCESS_FG);
-        statusLabel.setText("Done: " + message);
-        statusFlashTimer.restart();
+        statusLabel.setForeground(SUCCESS_TEXT);
+        statusLabel.setText(message);
+    }
+
+    private static String peopleCount(int count) {
+        return count == 1 ? "1 person" : count + " people";
     }
 
     private static String formatMoney(double amount) {
         return String.format(Locale.US, "%.2f", amount);
-    }
-
-    /**
-     * Compact proportional bar displaying Net Pay vs. Illustrative Tax share.
-     */
-    private static final class SplitRatioBar extends JPanel {
-        private double netAmount;
-        private double taxAmount;
-
-        private SplitRatioBar() {
-            setPreferredSize(new Dimension(120, 8));
-            setOpaque(false);
-        }
-
-        private void setValues(double netAmount, double taxAmount) {
-            this.netAmount = netAmount;
-            this.taxAmount = taxAmount;
-            repaint();
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
-            Graphics2D g2 = (Graphics2D) g.create();
-            try {
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                int width = getWidth();
-                int height = getHeight();
-                double total = netAmount + taxAmount;
-
-                g2.setColor(STROKE_GRID);
-                g2.fillRect(0, 0, width, height);
-
-                if (total > 0.0 && width > 0) {
-                    int netWidth = (int) Math.round((netAmount / total) * width);
-                    g2.setColor(NET_TEAL);
-                    g2.fillRect(0, 0, netWidth, height);
-
-                    g2.setColor(TAX_AMBER);
-                    g2.fillRect(netWidth, 0, Math.max(0, width - netWidth), height);
-                }
-            } finally {
-                g2.dispose();
-            }
-        }
     }
 }

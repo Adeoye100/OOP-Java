@@ -1,7 +1,8 @@
 package service;
 
 /**
- * Computes illustrative tax rates from gross compensation and staff status.
+ * Illustrative tax rates by gross pay, plus a surcharge for managers.
+ * The numbers are made up for this project and are not real tax law.
  */
 public final class TaxCalculator {
     public static final double HIGH_BRACKET_THRESHOLD = 300000.0;

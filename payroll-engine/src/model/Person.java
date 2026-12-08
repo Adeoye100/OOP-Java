@@ -1,7 +1,7 @@
 package model;
 
 /**
- * Base identity model for all people in the payroll system.
+ * Someone with an ID and a name. Employee and Manager build on this.
  */
 public class Person {
     private String id;

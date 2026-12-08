@@ -10,7 +10,8 @@ import service.PayrollService;
 import service.TaxCalculator;
 
 /**
- * Console self-check verifying model validation rules and payroll acceptance checks.
+ * Console checks for the model rules and the payroll acceptance cases.
+ * Prints PASS or FAIL for each one and exits with code 1 if anything fails.
  */
 public class SelfCheck {
     private static final double EPSILON = 1e-6;
@@ -123,7 +124,7 @@ public class SelfCheck {
         check("Acceptance 5: Employee 80000 + 20000 bonus -> gross 100000.00, tax 20000.00, net 80000.00",
             approxEqual(p5.gross(), 100000.0) && approxEqual(p5.tax(), 20000.0) && approxEqual(p5.net(), 80000.0));
 
-        // Additional bracket boundary checks: 50000.00 and 300000.00
+        // Bracket edges at 50000.00 and 300000.00
         check("TaxCalculator 50000.00 Employee rate is 0.10",
             approxEqual(TaxCalculator.rateFor(50000.0, "Employee"), 0.10));
         check("TaxCalculator 300000.00 Employee rate is 0.30",

@@ -6,7 +6,7 @@ import model.Employee;
 import model.Payslip;
 
 /**
- * Executes the three-stage payroll calculation across a non-empty staff list.
+ * Runs payroll for a list of staff and returns one payslip per person.
  */
 public class PayrollService {
     public List<Payslip> run(List<Employee> staff) {
